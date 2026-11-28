@@ -19,7 +19,7 @@ void manejarSigint(int sig);
 void manejarSigterm(int sig);
 void manejarSigchld(int sig);
 void decrementarProceso(void);
-int puedeCrearProceso(int n_max_procs);
+int puedeCrearProceso(void);
 
 int main(int argc, char *argv[]){
     srand(time(NULL));
@@ -57,10 +57,10 @@ int main(int argc, char *argv[]){
         }
     }
     
-    //BORRAR
-    //char mensaje[128];
-    /////sprintf(mensaje, "Numero maximo de procesos pasado por linea de ordenes: %d\n", n_max_procs);
-    //write(1, mensaje, strlen(mensaje));
+
+    char mensaje[128];
+    sprintf(mensaje, "Numero maximo de procesos pasado por linea de ordenes: %d\n", n_max_procs);
+    write(1, mensaje, strlen(mensaje));
 
     pidMatriz=getpid();
     struct sigaction ss;
@@ -107,7 +107,12 @@ int main(int argc, char *argv[]){
         perror("No se ha podido abrir el fichero");
         exit(1);
     }
-    if(write(fd, &uno, sizeof(int))==-1){
+    if(write(fd, &n_max_procs, sizeof(int))==-1){//primero el maximo
+        perror("Error escribiendo el fichero");
+        close(fd);
+        exit(1);
+    }
+    if(write(fd, &uno, sizeof(int))==-1){//despues los procesos vivos
         perror("Error escribiendo el fichero");
         close(fd);
         exit(1);
@@ -115,14 +120,17 @@ int main(int argc, char *argv[]){
     close(fd);
     //COMIENZO DEL TRABAJO CON LOS HIJOS
     while(1){
-        if(!strcmp(velocidad,"normal")) sleep(rand()%4+1);
+        if(!strcmp(velocidad,"normal")){
+            int segundos=rand()%4+1;
+            while(segundos>0) segundos=sleep(segundos);
+        }
 
         if(getpid()!=pidMatriz&&(rand()%2!=0)){//si no soy la matriz padre ni coincide que quiero crear, entonces destruyo
             kill(getpid(), SIGTERM);
         }
         else{//o soy la matriz padre o me tocó crear proceso
             sigprocmask(SIG_BLOCK, &mascara, NULL);
-            if(puedeCrearProceso(n_max_procs)){
+                if(puedeCrearProceso()){
                 pid_t pid=fork();
                 if(pid==-1){
                     perror("No se ha podido crear ningun proceso");
@@ -151,7 +159,7 @@ int main(int argc, char *argv[]){
 
 void decrementarProceso(){
     int procesosVivos;
-
+    int maximo;
     int fd = open("contador.txt", O_RDWR);
     if(fd==-1) return;//como es void vuelvo sin hacer nada
 
@@ -162,9 +170,9 @@ void decrementarProceso(){
             return;
         }
     }
-    if (read(fd, &procesosVivos, sizeof(int)) == sizeof(int)) {
+    if (read(fd, &maximo, sizeof(int)) == sizeof(int) && read(fd, &procesosVivos, sizeof(int)) == sizeof(int)) {
         procesosVivos--;
-        lseek(fd, 0, SEEK_SET);
+        lseek(fd, sizeof(int), SEEK_SET);//el contador va despues del maximo
         if(write(fd, &procesosVivos, sizeof(int))==-1){
             perror("Error escribiendo numero de procesos");
             exit(1);
@@ -179,6 +187,7 @@ int puedeCrearProceso(int n_max_procs){
     int exito=0;
     int procesosVivos;
     int fd = open("contador.txt", O_RDWR);
+    int maximo;
     if(fd==-1){
         return 0; //que en el if qeu ejecuto significa que no se puede
     }
@@ -191,10 +200,10 @@ int puedeCrearProceso(int n_max_procs){
         }
     }
 
-    if(read(fd, &procesosVivos, sizeof(int))==sizeof(int)){
-        if(procesosVivos<n_max_procs){
+    if(read(fd, &maximo, sizeof(int))==sizeof(int) && read(fd, &procesosVivos, sizeof(int))==sizeof(int)){
+        if(procesosVivos<maximo){
             procesosVivos++;
-            lseek(fd, 0, SEEK_SET);
+            lseek(fd, sizeof(int), SEEK_SET);
             if(write(fd, &procesosVivos, sizeof(int))==sizeof(int)){
                 exito=1;
             }
