@@ -57,11 +57,6 @@ int main(int argc, char *argv[]){
         }
     }
     
-
-    char mensaje[128];
-    sprintf(mensaje, "Numero maximo de procesos pasado por linea de ordenes: %d\n", n_max_procs);
-    write(1, mensaje, strlen(mensaje));
-
     pidMatriz=getpid();
     struct sigaction ss;
         ss.sa_handler=manejarSigterm;
@@ -183,7 +178,7 @@ void decrementarProceso(){
     close(fd);
 }
 
-int puedeCrearProceso(int n_max_procs){
+int puedeCrearProceso(){
     int exito=0;
     int procesosVivos;
     int fd = open("contador.txt", O_RDWR);
