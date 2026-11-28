@@ -152,7 +152,7 @@ int main(int argc, char *argv[]){
     return 0;
 }
 
-void decrementarProceso(){
+void decrementarProceso(void){
     int procesosVivos;
     int maximo;
     int fd = open("contador.txt", O_RDWR);
@@ -178,7 +178,7 @@ void decrementarProceso(){
     close(fd);
 }
 
-int puedeCrearProceso(){
+int puedeCrearProceso(void){
     int exito=0;
     int procesosVivos;
     int fd = open("contador.txt", O_RDWR);
