@@ -21,6 +21,8 @@ void manejarSigchld(int sig);
 void decrementarProceso(void);
 int puedeCrearProceso(void);
 
+//Hecho por Rodrigo Montero Cid y Raúl Pajares Leis
+
 //Programa principal: valida los argumentos, prepara las senales y el fichero
 //contador.txt y repite sin parar: cada proceso muere o intenta crear un hijo.
 int main(int argc, char *argv[]){
