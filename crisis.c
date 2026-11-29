@@ -24,13 +24,15 @@ int puedeCrearProceso(void);
 int main(int argc, char *argv[]){
     srand(time(NULL)); //inicializa la semilla
     char *velocidad="normal"; //velocidad por defecto
+
     //VERIFICACIONES DE LOS PARAMETROS ANTES DE EMPEZAR
     if(argc!=2&&argc!=3){ //1 o 2 argumentos
         fprintf(stderr, "Error, hemos recibido un numero de parametros inadecuado\n");
         return 1;
     }
+
     //COMPROBACIÓN DE NÚMEROS ENTEROS
-    int i; //por si en el c de encina no me deja declararlo dentro de un for
+    int i; 
     for(i=0; argv[1][i]!='\0'; i++){//solo se admiten digitos
         if(argv[1][i]<'0'||argv[1][i]>'9'||i>=3){
             fprintf(stderr, "Error, el numero maximo de procesos debe ser un entero entre 3 y 34\n");
@@ -86,6 +88,7 @@ int main(int argc, char *argv[]){
         sigaddset(&mascara, SIGTERM); //añadimos sigterm a la lista a bloquear
         sigaddset(&mascara, SIGINT); //añadimos sigint a la lista a bloquear
         sigaddset(&mascara, SIGCHLD); //añadimos sigchild a la lista a bloquear
+
     //PREPARADOS DEL FICHERO Y DATOS DE LA MATRIZ
     int uno=1; //procesos vivos al principio
     char buffer[64]={0}; //lo inicializo entero a 0
