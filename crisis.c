@@ -21,6 +21,8 @@ void manejarSigchld(int sig);
 void decrementarProceso(void);
 int puedeCrearProceso(void);
 
+//Programa principal: valida los argumentos, prepara las senales y el fichero
+//contador.txt y repite sin parar: cada proceso muere o intenta crear un hijo.
 int main(int argc, char *argv[]){
     srand(time(NULL)); //inicializa la semilla
     char *velocidad="normal"; //velocidad por defecto
@@ -97,12 +99,12 @@ int main(int argc, char *argv[]){
         perror("Error imprimiendo pid"); //si falla write hago perror
         exit(1);
     }
-    int fd = open("contador.txt", O_RDWR | O_CREAT | O_TRUNC, 0644); //crea(o trunca) el fichero compartido
+    int fd = open("contador.txt", O_RDWR | O_CREAT | O_TRUNC, 0644); //crea(o trunca) el fichero compartido, 0644 permisos, 6(dueño r&w), 4 (demás solo r)
     if(fd==-1){
         perror("No se ha podido abrir el fichero");
         exit(1);
     }
-    if(write(fd, &n_max_procs, sizeof(int))==-1){//primero el maximo
+    if(write(fd, &n_max_procs, sizeof(int))==-1){//primero el maximo write necesita saber el numero de bytes
         perror("Error escribiendo el fichero");
         close(fd);
         exit(1);
@@ -120,31 +122,31 @@ int main(int argc, char *argv[]){
             while(segundos>0) segundos=sleep(segundos); //para evitar que al interrumpirla una señal duerma menos de lo establecido
         }
 
-        if(getpid()!=pidMatriz&&(rand()%2!=0)){//si no soy la matriz padre ni coincide que quiero crear, entonces destruyo
-            kill(getpid(), SIGTERM);
+        if(getpid()!=pidMatriz&&(rand()%2!=0)){//si no soy la matriz padre ni coincide que quiero crear, entonces destruyo si sale impar (50% morir)
+            kill(getpid(), SIGTERM); //se manda SIGTERM a si mismo
         }
         else{//o soy la matriz padre o me tocó crear proceso
             sigprocmask(SIG_BLOCK, &mascara, NULL); //bloqueamos las señales para que no interrumpan nada del proceso de creado
                 if(puedeCrearProceso()){ 
-                pid_t pid=fork(); //crea un nuevo proceso hijo
-                if(pid==-1){ //no se puede crear un hijo
-                    perror("No se ha podido crear ningun proceso");
-                    decrementarProceso();
+                    pid_t pid=fork(); //crea un nuevo proceso hijo
+                    if(pid==-1){ //no se puede crear un hijo
+                        perror("No se ha podido crear ningun proceso");
+                        decrementarProceso();
+                    }
+                    else if(pid==0){ //el codigo es del hijo
+                        numeroHijos=0; //nace sin hijos
+                        srand(time(NULL) ^ getpid()); //para cambiar el numero aleatorio
+                        sprintf(buffer, "V(%d)\n", (int)getpid());
+                            if(write(1, buffer, strlen(buffer))==-1){ //imprimimos que ha nacido
+                                perror("Error imprimiendo pid");
+                                exit(1);
+                            }
+                    }
+                    else if(pid>0){ //el codigo es del padre pero tiene un nuevo hijo
+                        hijos[numeroHijos]=pid;//metemos el pid de su hijo en el array de sus hijos
+                        numeroHijos++;//ha tenido un nuevo hijo
+                    }
                 }
-                else if(pid==0){ //el codigo es del hijo
-                    numeroHijos=0; //nace sin hijos
-                    srand(time(NULL) ^ getpid()); //para cambiar el numero aleatorio
-                    sprintf(buffer, "V(%d)\n", (int)getpid());
-                        if(write(1, buffer, strlen(buffer))==-1){ //imprimimos que ha nacido
-                            perror("Error imprimiendo pid");
-                            exit(1);
-                        }
-                }
-                else if(pid>0){ //el codigo es del padre pero tiene un nuevo hijo
-                    hijos[numeroHijos]=pid;//metemos el pid de su hijo en el array de sus hijos
-                    numeroHijos++;//ha tenido un nuevo hijo
-                }
-            }
             sigprocmask(SIG_UNBLOCK, &mascara, NULL); //desbloqueamos las señales
         }
     }
@@ -152,6 +154,8 @@ int main(int argc, char *argv[]){
     return 0;
 }
 
+//Resta 1 a los procesos vivos de contador.txt (un hijo ya ha muerto o el
+//fork ha fallado). El fichero se bloquea con lockf mientras se modifica.
 void decrementarProceso(void){ //resta 1 al contador de procesos vivos del fichero
     int procesosVivos;
     int maximo;
@@ -178,13 +182,15 @@ void decrementarProceso(void){ //resta 1 al contador de procesos vivos del fiche
     close(fd);
 }
 
+//Mira si cabe otro proceso (vivos < maximo). Si cabe, suma 1 y devuelve 1;
+//si no, devuelve 0. Con lockf evitamos pasarnos del maximo.
 int puedeCrearProceso(void){ //vemos si cabe un proceso mas y le sumamos 1 al contador de procesos vivos
     int exito=0; //0 si no se puede crear y 1 si si se puede y hemos reservado(al reves que en c para que vaya en el if)
     int procesosVivos;
     int fd = open("contador.txt", O_RDWR);
     int maximo;
     if(fd==-1){
-        return 0; //que en el if qeu ejecuto significa que no se puede
+        return 0; //que en el if que ejecuto significa que no se puede
     }
 
     while (lockf(fd, F_LOCK, 0)==-1){ //BLOQUEO--------
@@ -212,6 +218,8 @@ int puedeCrearProceso(void){ //vemos si cabe un proceso mas y le sumamos 1 al co
 
 }
 
+//SIGTERM: el proceso manda SIGTERM a sus hijos, espera a que mueran,
+//imprime M(pid) y sale. En la matriz actua como CTRL-C (manejarSigint).
 void manejarSigterm(int sig){ //mata los hijos, espera y mata al proceso actual
     int estado;
     int i;
@@ -221,7 +229,7 @@ void manejarSigterm(int sig){ //mata los hijos, espera y mata al proceso actual
         return;
     }
 
-    (void)sig; //casting para el gcc de encina
+    (void)sig; //casting para el gcc de encina; evita el aviso de parametro sin usar
     for(i=0; i<numeroHijos;i++){ //recorre los hijos vivos
         kill(hijos[i], SIGTERM); //les manda sigterm
     }
@@ -234,9 +242,8 @@ void manejarSigterm(int sig){ //mata los hijos, espera y mata al proceso actual
             }
             break; //no quedan hijos o le da otro error sale
         }
-
-    decrementarProceso();
-    numeroHijos--;
+        decrementarProceso();
+        numeroHijos--;
     }
 
     char buffer[64]={0};
@@ -246,22 +253,25 @@ void manejarSigterm(int sig){ //mata los hijos, espera y mata al proceso actual
 
 }
 
+//CTRL-C (solo actua la matriz): como SIGTERM, y ademas borra contador.txt
+//e imprime M(pid) y "Programa acabado correctamente".
 void manejarSigint(int sig){ //maneja ctr+c en la matriz
     int estado;
     int i;
-    (void)sig;
+    (void)sig;  //casting para el gcc de encina; evita el aviso de parametro sin usar
+
     if (getpid() == pidMatriz){ //vemos si el proceso es la matriz
         for(i=0; i<numeroHijos; i++){
             kill(hijos[i], SIGTERM); //mandamos sigterm a todos los hijos
         }
 
         while(numeroHijos>0){
-            pid_t p=wait(&estado);
-            if(p==-1){
-                if(errno==EINTR){
-                    continue;
+            pid_t p=wait(&estado); //bloquea hasta morir cualquier hijo
+            if(p==-1){ //si wait devuelve error
+                if(errno==EINTR){ //si ha sido interrumpido por una señal
+                    continue; //reintentamos while
                 }
-                break;
+                break; //no quedan hijos o le da otro error sale
             }
 
             decrementarProceso();
@@ -277,11 +287,13 @@ void manejarSigint(int sig){ //maneja ctr+c en la matriz
     }
 }
 
+//SIGCHLD: recoge con waitpid los hijos ya muertos (sin esperar), los quita
+//de hijos[] y descuenta cada uno del contador.
 void manejarSigchld(int sig){ //recoge hijos que mueren durante la ejecucion normal
     int estado;
     pid_t pid;
     int i;
-    (void)sig;
+    (void)sig; //casting para el gcc de encina; evita el aviso de parametro sin usar
 
     while ((pid=waitpid(-1, &estado, WNOHANG))>0){ //recoge sin bloquear todos los hijos ya terminados
         for (i=0;i<numeroHijos;i++){ //busca el pid en el array
